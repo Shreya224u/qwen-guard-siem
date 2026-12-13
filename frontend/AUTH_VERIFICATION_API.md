@@ -6,33 +6,23 @@ The backend implements these endpoints. OTPs are stored as hashes, expire after 
 
 - `POST /api/v1/auth/verification/email/send`
   - Request: `{ "email": "analyst@example.com" }`
-- `POST /api/v1/auth/verification/phone/send`
-  - Request: `{ "phone": "+15550000000" }`
-- Response for either: `{ "challenge_id": "opaque-id", "expires_in_seconds": 300 }`
+- Response: `{ "challenge_id": "opaque-id", "expires_in_seconds": 300 }`
 
-Code sends are limited to three per destination in 15 minutes. Delivery requires SMTP and Twilio settings in the backend environment. The API returns `503` when a provider is not configured.
+Code sends are limited to three per destination in 15 minutes. Email delivery requires SMTP settings in the backend environment. The API returns `503` when a provider is not configured.
 
 ## Verify a code
 
 - `POST /api/v1/auth/verification/email/verify`
   - Request: `{ "email": "analyst@example.com", "code": "123456", "challenge_id": "opaque-id" }`
-- `POST /api/v1/auth/verification/phone/verify`
-  - Request: `{ "phone": "+15550000000", "code": "123456", "challenge_id": "opaque-id" }`
 - Response: `{ "verification_token": "short-lived, single-use token" }`
 
-Tokens are bound to the verified address/number and expire with the challenge. The frontend requires both tokens before enabling registration.
+Tokens are bound to the verified email and expire with the challenge. The frontend requires email verification before enabling registration.
 
 ## Register
 
-`POST /api/v1/auth/register` accepts `phone`, `email_verification_token`, and `phone_verification_token` along with username, email, password, and role. It validates and consumes both tokens before creating the account.
+`POST /api/v1/auth/register` accepts `email_verification_token` along with username, email, and password. It consumes the email token before creating the account. Mobile-number verification and phone sign-in are not supported.
 
-## Sign in with mobile
-
-- `POST /api/v1/auth/phone/login`
-  - Request: `{ "phone": "+15550000000", "code": "123456", "challenge_id": "opaque-id" }`
-  - Response: same token response as `POST /api/v1/auth/login` (`access_token`, `username`, `role`), or an email two-factor challenge when that option is enabled.
-
-The provider values are documented in the backend `.env.example`. Configure real SMTP and Twilio credentials in the backend's private `.env` to enable delivery; do not commit those credentials.
+Configure real SMTP credentials in the backend's private `.env` to enable email delivery; do not commit those credentials.
 
 ## Account Center
 
@@ -47,7 +37,7 @@ These endpoints require the signed-in user's bearer token:
 - `POST /api/v1/auth/account/sessions/revoke-others` signs out other tracked devices.
 - `POST /api/v1/auth/account/sessions/revoke-all` signs out all devices, including the current one.
 
-Email two-factor authentication is checked after password, phone, and Google/GitHub sign-in. A password login that needs the second factor returns `requires_email_verification` and a `challenge_id`; submit `challenge_id` and `code` to `POST /api/v1/auth/login/email-2fa/verify` to finish signing in. Saved logins are tracked sessions; SIEM AI does not store browser-saved passwords.
+Email two-factor authentication is checked after password and Google/GitHub sign-in. A password login that needs the second factor returns `requires_email_verification` and a `challenge_id`; submit `challenge_id` and `code` to `POST /api/v1/auth/login/email-2fa/verify` to finish signing in. Saved logins are tracked sessions; SIEM AI does not store browser-saved passwords.
 
 To connect a social account to an existing account, an authenticated browser requests `GET /api/v1/auth/oauth/{google|github}/link`. The response contains an `authorization_url`; the provider callback links that verified identity to the signed-in account.
 

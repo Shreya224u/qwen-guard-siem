@@ -34,8 +34,7 @@ if (-not (Test-Path -LiteralPath $python)) {
 
 $databaseUrl = 'sqlite:///' + ($databasePath -replace '\\', '/')
 $env:DATABASE_URL = $databaseUrl
-# Do not expose development verification codes. Phone OTP must use the
-# configured Twilio provider; requests fail clearly if provider config is missing.
+# Do not expose development verification codes in local API responses.
 $env:AUTH_OTP_DEV_MODE = 'false'
 # Password reset can return a one-time link in the local UI if SMTP is blocked.
 $env:PASSWORD_RESET_LOCAL_LINK_ENABLED = 'true'

@@ -1,9 +1,10 @@
-import { LayoutDashboard, BellRing, ShieldAlert, FileUp, Network, Settings, MessageSquareText, Users, UserRound } from 'lucide-react'
+import { LayoutDashboard, BellRing, ShieldAlert, FileUp, GitBranch, Network, Settings, MessageSquareText, Users, UserRound } from 'lucide-react'
 
 const items = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'ingestion', label: 'Log Ingestion', icon: FileUp },
   { id: 'alerts', label: 'Alert Queue', icon: BellRing },
+  { id: 'graph', label: 'Graph Investigation', icon: GitBranch },
   { id: 'spam', label: 'Spam Watch', icon: ShieldAlert },
   { id: 'mitre', label: 'Attack Framework', icon: Network },
   { id: 'account', label: 'Account Center', icon: UserRound },

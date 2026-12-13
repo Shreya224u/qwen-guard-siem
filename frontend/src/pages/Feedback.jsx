@@ -68,7 +68,7 @@ export default function Feedback({ token, user }) {
     {submitted && <PopupMessage variant="success" title="Feedback submitted" message="Thank you for sharing your feedback. Your response was submitted successfully." actionLabel="Done" onAction={() => setSubmitted(false)} onClose={() => setSubmitted(false)}/>}
     <div className="page-heading"><div><div className="eyebrow">WORKSPACE / FEEDBACK</div><h1>Share your feedback</h1><p>Tell us about your experience. Required questions are marked with an asterisk.</p></div></div>
     <section className="panel feedback-panel">
-      <div className="feedback-intro"><span className="feedback-icon"><MessageSquareText size={21}/></span><div><h2>Your feedback matters</h2><p>Your response is sent securely to the SIEM service and linked to your signed-in account.</p></div></div>
+      <div className="feedback-intro"><span className="feedback-icon"><MessageSquareText size={21}/></span><div><h2>Your feedback matters</h2><p>Your response is saved securely with your account, and an email notification is sent to SIEM administrators.</p></div></div>
       {error && <div className="notice error" role="alert">{error}</div>}
       <form ref={formRef} className="feedback-form" onSubmit={submit}>
         <h3 className="feedback-section-title">Your details <span>Optional</span></h3>

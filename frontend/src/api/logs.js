@@ -1,7 +1,11 @@
 import { apiRequest } from './client'
 
 export const logsApi = {
-  list: ({ skip = 0, limit = 100, token } = {}) => apiRequest(`/logs?${new URLSearchParams({ skip: String(skip), limit: String(limit) })}`, { token }),
+  list: ({ skip = 0, limit = 100, sourceFile, token } = {}) => {
+    const query = new URLSearchParams({ skip: String(skip), limit: String(limit) })
+    if (sourceFile) query.set('source_file', sourceFile)
+    return apiRequest(`/logs?${query}`, { token })
+  },
   activity: (range = '24h', sourceFile = '', token) => {
     const query = new URLSearchParams({ range })
     if (sourceFile) query.set('source_file', sourceFile)

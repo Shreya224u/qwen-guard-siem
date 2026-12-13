@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  AlertTriangle, Check, Github, KeyRound, Laptop, Link2, LockKeyhole,
+  AlertTriangle, Check, Eye, EyeOff, Github, KeyRound, Laptop, Link2, LockKeyhole,
   BadgeCheck, CalendarDays, Fingerprint, Mail, Monitor, ShieldCheck, Smartphone, Unlink, UserRound, X,
 } from 'lucide-react'
 import { accountApi, authApi } from '../api'
@@ -43,6 +43,8 @@ export default function AccountCenter({ token, onLogout, onTokenRefresh, initial
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [password, setPassword] = useState({ current: '', next: '', confirm: '' })
+  const [showNewPassword, setShowNewPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [passwordResetLink, setPasswordResetLink] = useState('')
   const [emailChallenge, setEmailChallenge] = useState(null)
   const [emailCode, setEmailCode] = useState('')
@@ -116,6 +118,8 @@ export default function AccountCenter({ token, onLogout, onTokenRefresh, initial
       const result = await accountApi.changePassword({ current_password: password.current, new_password: password.next }, token)
       onTokenRefresh(result)
       setPassword({ current: '', next: '', confirm: '' })
+      setShowNewPassword(false)
+      setShowConfirmPassword(false)
       setNotice('Password updated. Other signed-in devices have been signed out.')
     } catch (requestError) {
       setError(requestError.message || 'Could not update the password.')
@@ -277,13 +281,13 @@ export default function AccountCenter({ token, onLogout, onTokenRefresh, initial
       <section className="panel account-center-card">
         <div className="account-center-card-icon account-security-icon"><ShieldCheck size={18}/></div>
         <div className="account-center-card-content">
-          <div className="account-center-card-heading"><div><h2>Password & security</h2><p>Update your password and require email verification for phone and social sign-ins.</p></div><span className="settings-section-label">SECURITY</span></div>
+          <div className="account-center-card-heading"><div><h2>Password & security</h2><p>Update your password and require email verification for social sign-ins.</p></div><span className="settings-section-label">SECURITY</span></div>
           <form className="account-password-form" onSubmit={changePassword}>
             <h3><KeyRound size={15}/> Change password</h3>
             <div className="account-password-fields">
               <label>Current password<input className="form-input" type="password" autoComplete="current-password" value={password.current} onChange={event => setPassword({ ...password, current: event.target.value })} required/></label>
-              <label>New password<input className="form-input" type="password" autoComplete="new-password" minLength={8} value={password.next} onChange={event => setPassword({ ...password, next: event.target.value })} required/></label>
-              <label>Confirm new password<input className="form-input" type="password" autoComplete="new-password" minLength={8} value={password.confirm} onChange={event => setPassword({ ...password, confirm: event.target.value })} required/></label>
+              <label htmlFor="account-new-password">New password<div className="account-password-input-wrap"><input id="account-new-password" className="form-input" type={showNewPassword ? 'text' : 'password'} autoComplete="new-password" minLength={8} value={password.next} onChange={event => setPassword({ ...password, next: event.target.value })} required/><button className="account-password-visibility" type="button" aria-label={showNewPassword ? 'Hide new password' : 'Show new password'} aria-pressed={showNewPassword} aria-controls="account-new-password" onClick={() => setShowNewPassword(visible => !visible)}>{showNewPassword ? <EyeOff size={15}/> : <Eye size={15}/>}</button></div></label>
+              <label htmlFor="account-confirm-password">Confirm new password<div className="account-password-input-wrap"><input id="account-confirm-password" className="form-input" type={showConfirmPassword ? 'text' : 'password'} autoComplete="new-password" minLength={8} value={password.confirm} onChange={event => setPassword({ ...password, confirm: event.target.value })} required/><button className="account-password-visibility" type="button" aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'} aria-pressed={showConfirmPassword} aria-controls="account-confirm-password" onClick={() => setShowConfirmPassword(visible => !visible)}>{showConfirmPassword ? <EyeOff size={15}/> : <Eye size={15}/>}</button></div></label>
               <button className="secondary-button" type="submit" disabled={busy || !password.current || !password.next || !password.confirm}>Update password</button>
             </div>
             <button className="account-text-button" type="button" disabled={busy} onClick={requestPasswordReset}>Forgot your current password? Send a reset link to your email</button>
@@ -291,7 +295,7 @@ export default function AccountCenter({ token, onLogout, onTokenRefresh, initial
           </form>
           <div className="account-security-row">
             <span className="account-security-row-icon"><Mail size={16}/></span>
-            <div className="account-provider-copy"><strong>Email two-factor authentication</strong><small>{account.email_two_factor_enabled ? `Enabled for ${account.email}` : 'Require an email code for phone and social sign-ins.'}</small></div>
+            <div className="account-provider-copy"><strong>Email two-factor authentication</strong><small>{account.email_two_factor_enabled ? `Enabled for ${account.email}` : 'Require an email code for social sign-ins.'}</small></div>
             <button type="button" className={account.email_two_factor_enabled ? 'secondary-button' : 'primary-button'} disabled={busy} onClick={() => sendTwoFactorCode(!account.email_two_factor_enabled)}>{account.email_two_factor_enabled ? 'Turn off' : 'Turn on'}</button>
           </div>
           {emailChallenge && <form className="account-two-factor-form" onSubmit={confirmTwoFactor}>

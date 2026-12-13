@@ -522,8 +522,11 @@ tr.alert-target-row > td {
 .chat-message.assistant { align-self: flex-start; }
 .chat-message-avatar { display: grid; place-items: center; flex: 0 0 25px; width: 25px; height: 25px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 9%, var(--bg-card)); }
 .chat-message-avatar img { width: 34px; height: 34px; object-fit: contain; }
+.chat-message-content { display: grid; gap: 6px; min-width: 0; max-width: calc(100% - 32px); }
 .chat-message p { margin: 0; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 13px 13px 13px 4px; color: var(--text-primary); background: var(--bg-secondary); font-size: 11px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
 .chat-message.user p { border-color: color-mix(in srgb, var(--accent) 27%, var(--border-color)); border-radius: 13px 13px 4px 13px; background: color-mix(in srgb, var(--accent) 10%, var(--bg-secondary)); }
+.chat-action { justify-self: start; padding: 6px 9px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border-color)); border-radius: 8px; color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--bg-card)); font-size: 9px; }
+.chat-action:hover { background: color-mix(in srgb, var(--accent) 15%, var(--bg-card)); }
 .chat-suggestions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 13px 11px 45px; }
 .chat-suggestions button { padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border-color)); border-radius: 8px; color: var(--accent); background: color-mix(in srgb, var(--accent) 5%, var(--bg-card)); font-size: 9px; }
 .chat-suggestions button:hover { background: color-mix(in srgb, var(--accent) 12%, var(--bg-card)); }

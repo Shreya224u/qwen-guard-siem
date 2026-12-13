@@ -15,17 +15,18 @@ const AccountCenter = lazy(() => import('./AccountCenter'))
 const Settings = lazy(() => import('./Settings'))
 const Feedback = lazy(() => import('./Feedback'))
 const Admin = lazy(() => import('./Admin'))
+const GraphInvestigation = lazy(() => import('./GraphInvestigation'))
 import CyberParticleBackground from '../components/CyberParticleBackground'
 import { alertsApi, authApi, logsApi, normalizeAlert, normalizeLog, statusToApi } from '../api'
 import { useAppState } from '../state/AppStateContext'
 import { formatTimestamp, parseTimestamp, timestampValue } from '../utils/dateTime'
 
-const titles = { overview: 'Overview', alerts: 'Alert Queue', investigation: 'Alert Investigation', spam: 'Spam Watch', ingestion: 'Log Ingestion', mitre: 'Attack Framework', account: 'Account Center', settings: 'Settings', feedback: 'Feedback', admin: 'Admin' }
-const pageOrder = ['overview', 'ingestion', 'alerts', 'investigation', 'spam', 'mitre', 'account', 'settings', 'feedback', 'admin']
+const titles = { overview: 'Overview', alerts: 'Alert Queue', investigation: 'Alert Investigation', graph: 'Graph Investigation', spam: 'Spam Watch', ingestion: 'Log Ingestion', mitre: 'Attack Framework', account: 'Account Center', settings: 'Settings', feedback: 'Feedback', admin: 'Admin' }
+const pageOrder = ['overview', 'ingestion', 'alerts', 'graph', 'investigation', 'spam', 'mitre', 'account', 'settings', 'feedback', 'admin']
 const colors = { Critical: '#ff5576', High: '#ff9f43', Medium: '#f6cf58', Low: '#31d6a0', Unknown: '#8290a8' }
 const isSpamAlert = alert => /spam|phish|mail/i.test(`${alert.type || ''} ${alert.message || ''}`)
 const isSessionExpiryMessage = value => /your sign-in session expired|sign-in session expired/i.test(String(value || ''))
-const isAuthenticationFailure = value => /\b401\b|unauthorized|not authenticated/i.test(String(value || ''))
+const isAuthenticationFailure = value => /\b401\b|unauthorized|not authenticated|could not validate credentials|invalid (?:access )?token|token (?:has )?expired/i.test(String(value || ''))
 const friendlyError = value => {
   const message = String(value || '').trim()
   if (/failed to fetch|networkerror|fetch failed|connection refused|econnrefused/i.test(message)) return 'Cannot connect to the server. Start the backend and try again.'
@@ -69,8 +70,14 @@ export default function App() {
   const [loginNotice, setLoginNotice] = useState('')
   const [events, setEvents] = useState([])
   const [alerts, setAlerts] = useState([])
+  const [alertsSkip, setAlertsSkip] = useState(0)
+  const [severitySummary, setSeveritySummary] = useState({ total: 0, counts: {}, unresolved: 0 })
+  const [categorySummary, setCategorySummary] = useState([])
+  const [categorySummaryLoading, setCategorySummaryLoading] = useState(false)
+  const [categorySummaryUnavailable, setCategorySummaryUnavailable] = useState(false)
   const [logsTotal, setLogsTotal] = useState(0)
   const [alertsTotal, setAlertsTotal] = useState(0)
+  const [uploadedFiles, setUploadedFiles] = useState([])
   const [activityRange, setActivityRange] = useState('all')
   const [activityTimeline, setActivityTimeline] = useState([])
   const [activityUnavailable, setActivityUnavailable] = useState(false)
@@ -87,7 +94,6 @@ export default function App() {
   const pageTurnLock = useRef(false)
   const wheelGestureTimer = useRef(null)
   const seenAlertIds = useRef(null)
-  const uploadedThisSession = useRef(Boolean(activeFilename))
   const activeAlertFilename = useRef(activeFilename)
   const lastNotifiedError = useRef('')
 
@@ -146,23 +152,34 @@ export default function App() {
   }, [page])
   useEffect(() => () => window.clearTimeout(wheelGestureTimer.current), [])
   useEffect(() => { document.documentElement.classList.toggle('compact-mode', localStorage.getItem('siem-compact') === 'true') }, [])
-  const logout = (message = '') => { setLoginNotice(typeof message === 'string' ? message : ''); signOut(); setEvents([]); setAlerts([]); setNotifications([]); setLogsTotal(0); setAlertsTotal(0); seenAlertIds.current = null; uploadedThisSession.current = false; activeAlertFilename.current = ''; setActiveFilename(''); sessionStorage.removeItem('siem-active-alert-file'); lastNotifiedError.current = ''; setPage('overview') }
-  const login = result => { setLoginNotice(''); seenAlertIds.current = null; uploadedThisSession.current = false; activeAlertFilename.current = ''; setActiveFilename(''); sessionStorage.removeItem('siem-active-alert-file'); signIn(result); setWelcomeUser(result.username) }
+  const logout = (message = '') => { setLoginNotice(typeof message === 'string' ? message : ''); signOut(); setEvents([]); setAlerts([]); setAlertsSkip(0); setSeveritySummary({ total: 0, counts: {}, unresolved: 0 }); setCategorySummary([]); setCategorySummaryUnavailable(false); setUploadedFiles([]); setNotifications([]); setLogsTotal(0); setAlertsTotal(0); seenAlertIds.current = null; activeAlertFilename.current = ''; setActiveFilename(''); sessionStorage.removeItem('siem-active-alert-file'); lastNotifiedError.current = ''; setPage('overview') }
+  const login = result => { setLoginNotice(''); setCategorySummary([]); setCategorySummaryUnavailable(false); setAlertsSkip(0); setSeveritySummary({ total: 0, counts: {}, unresolved: 0 }); setUploadedFiles([]); seenAlertIds.current = null; activeAlertFilename.current = ''; setActiveFilename(''); sessionStorage.removeItem('siem-active-alert-file'); signIn(result); setWelcomeUser(result.username) }
   const refreshLogin = result => signIn(result)
 
   const refresh = useCallback(async () => {
     if (!token) return
     setLoading(true)
+    setCategorySummaryLoading(true)
     try {
-      // Keep historical alerts hidden until this signed-in session uploads a
-      // file. Uploading is the only operation that runs alert generation.
-      const shouldLoadAlerts = uploadedThisSession.current && activeAlertFilename.current
-      const [logResult, alertResult] = await Promise.all([
-        logsApi.list({ limit: 100, token }),
+      const sourceFile = activeAlertFilename.current
+      const shouldLoadAlerts = Boolean(sourceFile)
+      const [logResult, alertResult, categorySummaryResult, severitySummaryResult] = await Promise.all([
+        logsApi.list({ limit: 100, sourceFile, token }),
         shouldLoadAlerts
-          ? alertsApi.list({ limit: 500, sourceFile: activeAlertFilename.current, token })
+          ? alertsApi.list({ skip: alertsSkip, limit: 500, sourceFile, token })
           : Promise.resolve({ alerts: [], total: 0 }),
+        shouldLoadAlerts
+          ? alertsApi.categorySummary(activityRange, sourceFile, token)
+            .then(result => ({ result, unavailable: false }))
+            .catch(() => ({ result: null, unavailable: true }))
+          : Promise.resolve({ result: { categories: [] }, unavailable: false }),
+        shouldLoadAlerts
+          ? alertsApi.severitySummary(sourceFile, token)
+          : Promise.resolve({ total: 0, counts: {}, unresolved: 0 }),
       ])
+      setCategorySummaryUnavailable(categorySummaryResult.unavailable)
+      setCategorySummary(categorySummaryResult.result?.categories || [])
+      setSeveritySummary(severitySummaryResult || { total: 0, counts: {}, unresolved: 0 })
       const nextAlerts = (alertResult.alerts || []).map(normalizeAlert)
       const nextLogs = (logResult.logs || []).map(normalizeLog)
       lastNotifiedError.current = ''
@@ -195,9 +212,9 @@ export default function App() {
         setActivityTimeline((activityResult.buckets || []).map(bucket => ({
           ...bucket,
           time: formatTimestamp(bucket.timestamp, activityRange === 'all'
-            ? { month: 'short', day: 'numeric' }
+            ? { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }
             : activityRange === '7d' || activityRange === '30d'
-            ? { year: undefined, month: 'short', day: 'numeric', hour: undefined, minute: undefined }
+            ? { year: undefined, month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }
             : { year: undefined, month: undefined, day: undefined, hour: '2-digit', minute: '2-digit' }),
         })))
       } catch {
@@ -207,6 +224,8 @@ export default function App() {
         setActivityTimeline([])
       }
     } catch (error) {
+      setCategorySummaryUnavailable(true)
+      setCategorySummary([])
       setActivityUnavailable(true)
       setActivityTimeline([])
       const message = error.message || 'Unable to load records from the SIEM API.'
@@ -220,32 +239,62 @@ export default function App() {
         setNotifications([{ id: `error-${Date.now()}`, kind: 'system-error', severity: 'error', label: 'ERROR', detail: friendlyError(message) }])
       }
       setApiConnected(false)
-    } finally { setLoading(false) }
-  }, [token, activityRange])
+    } finally { setLoading(false); setCategorySummaryLoading(false) }
+  }, [token, activityRange, alertsSkip])
 
   const onLogsImported = useCallback(result => {
-    uploadedThisSession.current = true
     activeAlertFilename.current = result?.filename || ''
+    setAlertsSkip(0)
     setActiveFilename(activeAlertFilename.current)
     sessionStorage.setItem('siem-active-alert-file', activeAlertFilename.current)
+    void logsApi.uploads(token).then(setUploadedFiles).catch(() => {})
     return refresh()
-  }, [refresh])
+  }, [refresh, token])
   const onUploadDeleted = useCallback(filename => {
     if (activeAlertFilename.current === filename) {
+      setAlertsSkip(0)
       activeAlertFilename.current = ''
       setActiveFilename('')
       sessionStorage.removeItem('siem-active-alert-file')
     }
-    return refresh()
-  }, [refresh])
+    return logsApi.uploads(token).then(files => {
+      setUploadedFiles(files)
+      if (!activeAlertFilename.current && files.length) {
+        activeAlertFilename.current = files[0].filename
+        setActiveFilename(files[0].filename)
+        sessionStorage.setItem('siem-active-alert-file', files[0].filename)
+      }
+      return refresh()
+    }).catch(() => refresh())
+  }, [refresh, token])
   const onSelectAlertFile = useCallback(filename => {
-    uploadedThisSession.current = Boolean(filename)
     activeAlertFilename.current = filename || ''
+    setAlertsSkip(0)
     setActiveFilename(activeAlertFilename.current)
     if (activeAlertFilename.current) sessionStorage.setItem('siem-active-alert-file', activeAlertFilename.current)
     else sessionStorage.removeItem('siem-active-alert-file')
     return refresh()
   }, [refresh])
+
+  useEffect(() => {
+    if (!token) return undefined
+    let active = true
+    logsApi.uploads(token).then(files => {
+      if (!active) return
+      setUploadedFiles(files)
+      const currentFileExists = files.some(file => file.filename === activeAlertFilename.current)
+      if (!currentFileExists) {
+        const filename = files[0]?.filename || ''
+        activeAlertFilename.current = filename
+        setActiveFilename(filename)
+        setAlertsSkip(0)
+        if (filename) sessionStorage.setItem('siem-active-alert-file', filename)
+        else sessionStorage.removeItem('siem-active-alert-file')
+        refresh()
+      }
+    }).catch(() => {})
+    return () => { active = false }
+  }, [token])
 
   useEffect(() => { if (token) refresh() }, [token, refresh])
   useEffect(() => {
@@ -261,16 +310,24 @@ export default function App() {
   const filteredAlerts = useMemo(() => normalizedQuery ? alerts.filter(matchesQuery) : alerts, [alerts, normalizedQuery])
   const timeline = activityTimeline
   const severity = useMemo(() => {
-    const counts = Object.keys(colors).map(name => ({ name, count: filteredEvents.filter(e => e.severity === name).length, color: colors[name] }))
+    // Use the backend aggregate so the chart includes alerts beyond the first API page.
+    const counts = Object.keys(colors).map(name => ({
+      name,
+      count: normalizedQuery
+        ? filteredAlerts.filter(e => e.severity === name).length
+        : Number(severitySummary.counts?.[name] || 0),
+      color: colors[name],
+    }))
     const total = counts.reduce((sum, item) => sum + item.count, 0)
-    return counts.map(({ count, ...item }) => ({ ...item, count, value: total ? Math.round(count / total * 100) : 0 }))
-  }, [filteredEvents])
-  const attacks = useMemo(() => {
-    const names = [...new Set(filteredAlerts.map(e => e.type))]
-    return names.slice(0, 5).map(name => ({ name: name.length > 16 ? `${name.slice(0, 14)}…` : name, count: filteredAlerts.filter(e => e.type === name).length }))
-  }, [filteredAlerts])
-  const openAlerts = filteredAlerts.filter(event => !['Resolved', 'False positive'].includes(event.status)).length
-  const unresolvedAlertCount = alerts.filter(event => !['Resolved', 'False positive'].includes(event.status)).length
+    return counts.map(({ count, ...item }) => ({ ...item, count, value: total ? count / total * 100 : 0 }))
+  }, [filteredAlerts, normalizedQuery, severitySummary])
+  const criticalAlertCount = normalizedQuery
+    ? filteredAlerts.filter(event => event.severity === 'Critical').length
+    : Number(severitySummary.counts?.Critical || 0)
+  const openAlerts = normalizedQuery
+    ? filteredAlerts.filter(event => !['Resolved', 'False positive'].includes(event.status)).length
+    : Number(severitySummary.unresolved || 0)
+  const unresolvedAlertCount = Number(severitySummary.unresolved || 0)
   const exportCsv = () => {
     const rows = [['ID', 'Time (UTC)', 'Source', 'Type', 'Severity', 'Status', 'Message'], ...filteredEvents.map(e => [e.id, e.time ? parseTimestamp(e.time)?.toISOString() || '' : '', e.source, e.type, e.severity, e.status, e.message])]
     const csv = rows.map(row => row.map(value => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\n')
@@ -334,8 +391,9 @@ export default function App() {
         {loading && !events.length && <div className="notice info">Loading records from the SIEM API…</div>}
         <div className="workspace-screen" key={page}>
           <Suspense fallback={<div className="notice info">Loading page…</div>}>
-          {page === 'overview' && <Overview events={filteredEvents} timeline={timeline} activityUnavailable={activityUnavailable} severity={severity} attacks={attacks} onRefresh={refresh} onExport={exportCsv} eventsCount={normalizedQuery ? filteredEvents.filter(e => e.recordType === 'log').length : logsTotal} alertsCount={normalizedQuery ? filteredAlerts.length : alertsTotal} openAlerts={openAlerts} range={activityRange} onRangeChange={setActivityRange} />}
-          {page === 'alerts' && <Alerts events={alerts} onStatusChange={changeAlertStatus} onOpenInvestigation={alert => { setInvestigationAlert(alert); setPage('investigation') }} globalQuery={query} focusEventId={focusAlertId}/>}
+          {page === 'overview' && <Overview events={filteredEvents} timeline={timeline} activityUnavailable={activityUnavailable} severity={severity} criticalAlertCount={criticalAlertCount} categorySummary={categorySummary} categorySummaryLoading={categorySummaryLoading} categorySummaryUnavailable={categorySummaryUnavailable} uploadedFiles={uploadedFiles} activeFilename={activeFilename} onSelectFile={onSelectAlertFile} onRefresh={refresh} onExport={exportCsv} eventsCount={normalizedQuery ? filteredEvents.filter(e => e.recordType === 'log').length : logsTotal} alertsCount={normalizedQuery ? filteredAlerts.length : alertsTotal} openAlerts={openAlerts} range={activityRange} onRangeChange={setActivityRange} token={token} onViewGraph={() => setPage('graph')} />}
+          {page === 'graph' && <GraphInvestigation token={token} sourceFile={activeFilename}/>}
+          {page === 'alerts' && <Alerts events={alerts} total={alertsTotal} skip={alertsSkip} onPageChange={setAlertsSkip} onStatusChange={changeAlertStatus} onOpenInvestigation={alert => { setInvestigationAlert(alert); setPage('investigation') }} globalQuery={query} focusEventId={focusAlertId}/>}
           {page === 'investigation' && investigationAlert && <AlertInvestigation alert={investigationAlert} onBack={() => setPage('alerts')} onResolve={async alert => { const updated = await changeAlertStatus(alert, 'Resolved'); if (updated) setInvestigationAlert(current => ({ ...current, status: 'Resolved', raw: { ...current.raw, status: 'RESOLVED', resolved_at: new Date().toISOString() } })); return updated }}/>}
           {page === 'spam' && <SpamWatch events={filteredAlerts} onStatusChange={changeAlertStatus} token={token} activeFilename={activeFilename} onSelectFile={onSelectAlertFile}/>}
           {page === 'ingestion' && <Ingestion onImported={onLogsImported} onDeleted={onUploadDeleted} onAnalyzeUploadedFile={filename => { onSelectAlertFile(filename); setPage('spam') }} token={token}/>}
@@ -366,6 +424,6 @@ export default function App() {
       }}
       onClose={() => dismissNotification(currentNotification.id)}
     />}
-    <ChatAssistant events={events} logsTotal={logsTotal} alertsTotal={alertsTotal} apiConnected={apiConnected} currentPage={page}/>
+    <ChatAssistant events={events} logsTotal={logsTotal} alertsTotal={alertsTotal} apiConnected={apiConnected} currentPage={page} activeFilename={activeFilename} isAdmin={userRole === 'admin'} onNavigate={setPage}/>
   </div>
 }

@@ -6,6 +6,16 @@ export const alertsApi = {
     if (sourceFile) query.set('source_file', sourceFile)
     return apiRequest(`/alerts?${query}`, { token })
   },
+  categorySummary: (range = 'all', sourceFile, token) => {
+    const query = new URLSearchParams({ range })
+    if (sourceFile) query.set('source_file', sourceFile)
+    return apiRequest(`/alerts/category-summary?${query}`, { token })
+  },
+  severitySummary: (sourceFile, token) => {
+    const query = new URLSearchParams()
+    if (sourceFile) query.set('source_file', sourceFile)
+    return apiRequest(`/alerts/severity-summary?${query}`, { token })
+  },
   setStatus: (id, action, token) => apiRequest(`/alerts/${id}/action`, {
     token,
     method: 'PUT',
